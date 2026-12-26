@@ -9,9 +9,9 @@
     <Title>osu!</Title>
     <Product>osu!(lazer)</Product>
     <ApplicationIcon>lazer.ico</ApplicationIcon>
-    <!-- Only the game executable asks for administrator rights (UAC prompt on launch). The shared app.manifest of
-         Directory.Build.props stays asInvoker, so tests and tools are not affected. -->
-    <ApplicationManifest>$(MSBuildProjectDirectory)\app.requireAdministrator.manifest</ApplicationManifest>
+    <!-- Only the game executable of the anti-cheat build asks for administrator rights (UAC prompt on launch). The normal
+         build, tests and tools keep the shared app.manifest of Directory.Build.props, which is asInvoker. -->
+    <ApplicationManifest Condition="'$(StrictClient)' == 'true'">$(MSBuildProjectDirectory)\app.requireAdministrator.manifest</ApplicationManifest>
     <Version>0.0.0</Version>
     <FileVersion>0.0.0</FileVersion>
   </PropertyGroup>

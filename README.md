@@ -40,6 +40,17 @@ dotnet run --project osu.Desktop
 
 Or open `osu.Desktop.slnf` / `osu.sln` in your IDE and build/run the `osu.Desktop` project.
 
+### Release
+
+Every release has two Windows downloads:
+
+| File | For servers with |
+| --- | --- |
+| `win-x64-jarsu.zip` | `CLIENT_MODE=nonstrict`: no anti-cheat, no administrator rights |
+| `win-x64-jarsu-anticheat.zip` | `CLIENT_MODE=strict`: includes the OpenWatcher anti-cheat |
+
+`release.ps1` builds both into `publish\`; the comment at its top lists what the anti-cheat build needs. Upload **both files to the same GitHub release** and keep their names: the "How to connect" page of koneko-web asks its lazer.jar for the mode and links to that file in the latest release.
+
 ---
 
 ## Licence
