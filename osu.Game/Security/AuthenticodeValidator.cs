@@ -13,6 +13,7 @@ namespace osu.Game.Security
         // Designated OpenBancho / Jarsu Code Signing Certificate thumbprints
         public static readonly string[] AllowedThumbprints = new[]
         {
+            "88FA50D227FB1586A3FABA74CF46935F23683D9A", // CN=Jarsu GitHub, O=OpenBancho (2026-12-27)
             "26C7B784BA0B1726D08299D8A630BE339CB5EBDE", // CN=Jarsu, O=OpenBancho (Active)
             "4407A1E7C55A677FF25197477729C98BF6B553DC"  // CN=Jarsu Security Code Signing (Backup)
         };
