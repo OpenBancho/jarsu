@@ -1,0 +1,136 @@
+# Builds both Windows downloads and publishes them as the latest release: Actions > Release > Run workflow.
+# The anti-cheat build needs these repository secrets. README.md of the signing repository says where they come from.
+#   OPENWATCHER_DEPLOY_KEY  read-only deploy key of the private repository OpenWatcher
+#   BUILD_SECRET            secret.key, the same as on the anti-cheat server
+#   SIGNING_PFX             the certificate as base64, trusted by AuthenticodeValidator.cs here and in OpenWatcher
+#   SIGNING_PASSWORD        its password
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version such as v1.2.0. Empty: the next one'
+        type: string
+      publish:
+        description: 'Publish it. Off: only try the build'
+        type: boolean
+        default: true
+
+concurrency: release
+
+permissions:
+  contents: read
+
+jobs:
+  normal:
+    name: Build without the anti-cheat
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: jarsu
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: ./release.ps1 -Only normal
+        shell: pwsh
+        working-directory: jarsu
+      - uses: actions/upload-artifact@v7
+        with:
+          name: normal
+          path: jarsu/publish/win-x64-jarsu.zip
+          compression-level: 0
+          retention-days: 3
+
+  anticheat:
+    name: Build with the anti-cheat
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check the secrets
+        shell: bash
+        env:
+          COMPLETE: ${{ secrets.OPENWATCHER_DEPLOY_KEY != '' && secrets.BUILD_SECRET != '' && secrets.SIGNING_PFX != '' && secrets.SIGNING_PASSWORD != '' }}
+        run: |
+          [[ $COMPLETE == true ]] || { echo "::error::The secrets for the anti-cheat build are missing, see the top of release.yml."; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          path: jarsu
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: OpenBancho/OpenWatcher
+          ssh-key: ${{ secrets.OPENWATCHER_DEPLOY_KEY }}
+          path: OpenWatcher
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and sign
+        shell: pwsh
+        working-directory: jarsu
+        env:
+          BUILD_SECRET: ${{ secrets.BUILD_SECRET }}
+          SIGNING_PFX: ${{ secrets.SIGNING_PFX }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          # The folder release.ps1 expects next to this repository. It never gets into an artifact.
+          $signing = New-Item -ItemType Directory ../signing/certificates | ForEach-Object Parent
+          try {
+              Copy-Item ../OpenWatcher/sign-release.ps1 $signing
+              [IO.File]::WriteAllText("$signing/secret.key", $env:BUILD_SECRET.Trim())
+              [IO.File]::WriteAllBytes("$signing/certificates/ci.pfx", [Convert]::FromBase64String($env:SIGNING_PFX))
+              $password = ConvertTo-SecureString $env:SIGNING_PASSWORD -AsPlainText -Force
+              # Not for the compiler and the packages it runs.
+              Remove-Item Env:BUILD_SECRET, Env:SIGNING_PFX, Env:SIGNING_PASSWORD
+              ./release.ps1 -Only anticheat -Signer ci -Password $password
+          } finally {
+              Remove-Item $signing -Recurse -Force
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: anticheat
+          path: |
+            jarsu/publish/win-x64-jarsu-anticheat.zip
+            jarsu/publish/win-x64-jarsu-anticheat.files.json
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    name: Publish
+    if: inputs.publish
+    needs: [normal, anticheat]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -z $VERSION ]]; then
+            last=$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+            last=${last:-v1.0.1}
+            VERSION=${last%.*}.$((${last##*.} + 1))
+          fi
+          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is not a version like v1.2.0."; exit 1; }
+          cat > notes.md <<'NOTES'
+          | Download | For |
+          | --- | --- |
+          | `win-x64-jarsu-anticheat.zip` | servers that require the anti-cheat; asks for administrator rights |
+          | `win-x64-jarsu.zip` | all other servers |
+
+          The page "How to connect" of your server links to the right one. The `.files.json` is only for the anti-cheat server.
+          NOTES
+          # Public only when every file is uploaded, so "latest" never points at half a release.
+          gh release create "$VERSION" files/* --title "jarsu $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          echo "Published $VERSION" >> "$GITHUB_STEP_SUMMARY"

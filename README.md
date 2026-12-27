@@ -49,7 +49,9 @@ Every release has two Windows downloads:
 | `win-x64-jarsu.zip` | `CLIENT_MODE=nonstrict`: no anti-cheat, no administrator rights |
 | `win-x64-jarsu-anticheat.zip` | `CLIENT_MODE=strict`: includes the OpenWatcher anti-cheat |
 
-`release.ps1` builds both into `publish\`; the comment at its top lists what the anti-cheat build needs. Upload **both files to the same GitHub release** and keep their names: the "How to connect" page of koneko-web asks its lazer.jar for the mode and links to that file in the latest release.
+GitHub builds and publishes both: **Actions > Release > Run workflow**. No Windows computer is needed.
+
+On your own computer `release.ps1` builds both into `publish\`; the comment at its top lists what the anti-cheat build needs. Upload **both files to the same GitHub release** and keep their names: the "How to connect" page of koneko-web asks its lazer.jar for the mode and links to that file in the latest release.
 
 ---
 
